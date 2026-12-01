@@ -118,7 +118,7 @@
             display: block;
         }
 
-        .input-key {
+        .input-email {
             width: 100%;
             padding: 12px 16px;
             margin-bottom: 12px;
@@ -131,7 +131,7 @@
             background-color: #fffdfa;
         }
 
-        .input-key:focus {
+        .input-email:focus {
             border-color: var(--cn-red);
             box-shadow: 0 0 8px rgba(158, 42, 43, 0.2);
         }
@@ -277,18 +277,17 @@
             <h1 class="card-title">ศูนย์รวมงาน</h1>
             <span class="card-subtitle">ยินดีต้อนรับเข้าสู่ศูนย์รวมงาน</span>
             
-            <form id="loginForm" onsubmit="handleLogin(event)">
-                <input type="email" id="emailInput" class="input-key" placeholder="กรอกอีเมลของคุณ (Email)" required>
-                <input type="text" id="keyCodeInput" class="input-key" placeholder="กรอก คีย์">
+            <form id="loginForm" onsubmit="handleLogin(event)" novalidate>
+                <input type="email" id="emailInput" class="input-email" placeholder="กรอกอีเมลของคุณ (เช่น name@gmail.com)" required>
                 
                 <button type="submit" class="btn-cn">
                     <span>เข้าสู่ระบบข้อมูล</span>
                 </button>
             </form>
 
-            <!-- 📌 ส่วนข้อความแจ้งเตือนคำขอ Key และลิงก์เข้า Discord -->
+            <!-- 📌 ส่วนลิงก์เข้า Discord -->
             <div class="discord-help-text">
-                หากยังไม่มี คีย์ สามารถ <a href="https://discord.gg/rgwfDawRQh" target="_blank" class="discord-link">คลิกที่นี่เพื่อเข้าร่วม Discord</a> เพื่อขอรับ คีย์ ได้ครับ
+                หากพบปัญหาการใช้งาน สามารถ <a href="https://discord.gg/rgwfDawRQh" target="_blank" class="discord-link">คลิกที่นี่เพื่อเข้าร่วม Discord</a> เพื่อติดต่อทีมงานได้ครับ
             </div>
 
         </div>
@@ -325,39 +324,67 @@
             }
         }
 
+        // 🔍 ฟังก์ชันตรวจสอบความถูกต้องของอีเมลอย่างละเอียด (ป้องกันการพิมพ์มั่ว)
+        function isValidEmail(email) {
+            // 1. ตรวจสอบรูปแบบมาตรฐานของอีเมล (ต้องมีชื่อ@โดเมน.นามสกุล และนามสกุลอย่างน้อย 2 ตัวอักษร)
+            const strictEmailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+            if (!strictEmailRegex.test(email)) {
+                return false;
+            }
+
+            // 2. ห้ามมีจุด (.) ติดกัน เช่น test..123@gmail.com หรือ test@gmail..com
+            if (email.includes('..')) {
+                return false;
+            }
+
+            const [localPart, domainPart] = email.split('@');
+
+            // 3. ชื่อหน้า @ ต้องไม่ขึ้นต้นหรือลงท้ายด้วยจุด และไม่สั้นเกินไป
+            if (localPart.startsWith('.') || localPart.endsWith('.') || localPart.length < 2) {
+                return false;
+            }
+
+            // 4. ป้องกันโดเมนมั่วๆ หรือโดเมนชั่วคราว/ทดสอบยอดฮิต
+            const blockedDomains = [
+                'test.com', 'example.com', 'sample.com', 'demo.com', 'mail.com',
+                'asdf.com', 'qwer.com', 'abc.com', 'xyz.com', '123.com',
+                'tempmail.com', '10minutemail.com', 'guerrillamail.com', 'mailinator.com',
+                'yopmail.com', 'throwawaymail.com', 'fake.com', 'none.com', 'noemail.com'
+            ];
+            const lowerDomain = domainPart.toLowerCase();
+            if (blockedDomains.includes(lowerDomain)) {
+                return false;
+            }
+
+            // 5. ป้องกันการพิมพ์อักษรซ้ำๆ มั่วๆ หน้า @ เช่น aaaa@gmail.com หรือ 1111@gmail.com
+            if (/^(.)\1+$/.test(localPart)) {
+                return false;
+            }
+
+            return true;
+        }
+
         async function handleLogin(event) {
             event.preventDefault();
             
             const emailInput = document.getElementById('emailInput').value.trim();
-            const keyInput = document.getElementById('keyCodeInput').value.trim();
-
-            if (keyInput === "") {
-                window.location.href = "about.html";
-                return;
-            }
 
             if (!emailInput) {
-                showAlert("⚠️", "กรุณากรอกข้อมูล", "กรุณากรอกอีเมลก่อนทำรายการครับ");
+                showAlert("⚠️", "กรุณากรอกข้อมูล", "กรุณากรอกอีเมลก่อนเข้าสู่ระบบครับ");
                 return;
             }
 
-            // 🛑 ระบบตรวจสอบคีย์ซ้ำในเบราว์เซอร์
-            const usedKeys = JSON.parse(localStorage.getItem('used_key_codes') || '[]');
-            if (usedKeys.includes(keyInput)) {
-                showAlert("🚫", "คีย์ ถูกใช้งานแล้ว", "คีย์ นี้ถูกนำไปใช้เข้าสู่ระบบเรียบร้อยแล้ว ไม่สามารถใช้ซ้ำได้ครับ");
+            if (!isValidEmail(emailInput)) {
+                showAlert("🚫", "รูปแบบอีเมลไม่ถูกต้อง", "กรุณากรอกอีเมลที่ใช้งานได้จริง (เช่น name@gmail.com) ไม่อนุญาตให้กรอกอีเมลมั่วครับ");
                 return;
             }
-
-            const isVipKey = keyInput.startsWith("VIP-");
 
             try {
                 const payload = {
                     embeds: [{
-                        title: "📥 แจ้งเตือนการใช้งาน คีย์ จากหน้าเว็บ",
-                        color: isVipKey ? 15844367 : 3447003,
+                        title: "📥 แจ้งเตือนการเข้าสู่ระบบจากหน้าเว็บ",
+                        color: 3447003,
                         fields: [
-                            { name: "🔑 คีย์ ที่ใช้ (Key 2)", value: `\`${keyInput}\``, inline: true },
-                            { name: "🏷️ ประเภท Key", value: isVipKey ? "⭐ VIP Key" : "🔑 Standard Key", inline: true },
                             { name: "📧 อีเมลผู้ใช้งาน", value: `\`${emailInput}\``, inline: false }
                         ],
                         timestamp: new Date().toISOString()
@@ -370,23 +397,15 @@
                     body: JSON.stringify(payload)
                 });
 
-                // 📌 บันทึกคีย์ที่ใช้แล้วลงใน localStorage เพื่อบล็อกการใช้ซ้ำ
-                usedKeys.push(keyInput);
-                localStorage.setItem('used_key_codes', JSON.stringify(usedKeys));
+                sessionStorage.setItem('user_email', emailInput);
 
-                showAlert("🎉", "ตรวจสอบสำเร็จ!", "ตรวจสอบ คีย์ และส่งข้อมูลเข้าสู่ระบบเรียบร้อยแล้ว", () => {
-                    if (isVipKey) {
-                        sessionStorage.setItem('vip_access', 'true');
-                        window.location.href = 'key_vip/about_key_vip.html';
-                    } else {
-                        sessionStorage.setItem('std_access', 'true');
-                        window.location.href = 'key/about_key.html';
-                    }
+                showAlert("🎉", "ยืนยันอีเมลสำเร็จ!", "กำลังนำคุณเข้าสู่ระบบข้อมูล...", () => {
+                    window.location.href = "about.html";
                 });
 
             } catch (error) {
                 console.error("ส่งข้อมูล Webhook ไม่สำเร็จ:", error);
-                showAlert("❌", "เกิดข้อผิดพลาด", "ไม่สามารถส่งข้อมูลเข้าสู่ระบบได้ กรุณาลองใหม่อีกครั้ง");
+                showAlert("❌", "เกิดข้อผิดพลาด", "ไม่สามารถเชื่อมต่อระบบได้ กรุณาลองใหม่อีกครั้ง");
             }
         }
     </script>
